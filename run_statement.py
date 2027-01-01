@@ -15,6 +15,11 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="run_statement.py", description="Import a statement without losing a row.")
     parser.add_argument("path")
     parser.add_argument("--date-order", choices=["dmy", "mdy"], help="which way the file writes 03/04/2027")
+    parser.add_argument(
+        "--order",
+        choices=["asc", "desc"],
+        help="rows run oldest first (asc) or newest first (desc); read from the balance column when left out",
+    )
     parser.add_argument("--csv-out", dest="csv_out")
     parser.add_argument("--quiet", action="store_true", help="only the summary counts, not every row")
     args = parser.parse_args(argv)
@@ -30,7 +35,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     try:
-        result = read_statement(text, order=args.date_order, source=args.path)
+        result = read_statement(text, order=args.date_order, row_order=args.order, source=args.path)
     except StatementProblem as problem:
         print(f"could not read the statement: {problem}", file=sys.stderr)
         return 2
