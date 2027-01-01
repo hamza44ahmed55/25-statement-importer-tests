@@ -19,6 +19,9 @@ import, bookkeeping tool, expense app or reconciliation script.
 # read a statement and say what happened to every row
 python3 run_statement.py examples/statement-synthetic.csv --date-order dmy
 
+# the same, for a bank that writes the newest transaction at the top
+python3 run_statement.py examples/statement-newest-first.csv
+
 # the same, with a spreadsheet report of what was imported and what was refused
 python3 run_statement.py examples/statement-synthetic.csv --date-order dmy --csv-out report.csv
 
@@ -27,6 +30,7 @@ python3 demo/run_demo.py
 ```
 
 ```
+rows read          oldest first
 rows imported      5
 rows refused       1
 blank lines        0
@@ -53,14 +57,40 @@ file itself could not be read.
   file.
 - **Debit and credit columns** as an alternative to a single amount, with a row
   that has both, or neither, refused.
-- **A running balance**, when the statement has one: every row's balance must be
-  the previous balance plus the amount, and the first row that breaks it is
-  refused with its line instead of being passed over.
+- **A running balance**, when the statement has one: every row's balance must fit
+  the row above it, and the first row that breaks it is refused with its line
+  instead of being passed over. The file's own direction is read from the
+  statement, so a bank that lists the newest transaction first is not told its
+  balance is wrong (see below).
 - **A repeated row** is flagged and named, not silently dropped.
 - **A header it cannot understand** is refused with the columns it did find.
 
 Nothing is skipped in silence: `rows imported + rows refused + blank lines` always
 equals the number of rows in the file, and a test checks exactly that.
+
+## Oldest first, or newest first
+
+Banks disagree about which end of the file is the top. A balance column means "the
+balance after this row", so in an oldest-first file each row's balance is the one
+above plus that row's amount, and in a newest-first file it is the one above minus
+the amount above. Reading a newest-first file as if it were oldest-first refuses
+every row: the arithmetic is right, the direction is wrong, and the person is told
+their correct statement does not add up.
+
+So the importer settles the direction before it checks anything, from the first
+pair of rows that can only be read one way. A zero amount satisfies one of the two
+readings by doing nothing, so it is never allowed to decide on its own. When no
+pair settles it, the file is read oldest first. `--order asc|desc` states it
+instead, for a statement that carries no balance column at all.
+
+```bash
+python3 run_statement.py examples/statement-newest-first.csv             # reads newest first: 3 imported
+python3 run_statement.py examples/statement-newest-first.csv --order asc # forced the wrong way: 1 imported, 2 refused
+```
+
+A genuinely broken balance is still refused in either direction, and a test checks
+each way round. One broken row does not take its neighbours with it: the next row
+is judged against the balance that row prints.
 
 ## Why 100% coverage is not proof of correctness
 
@@ -87,8 +117,8 @@ what came out rather than which lines went in.
 ## The tests
 
 ```bash
-python3 -m unittest discover -s tests -t .     # 40 tests
-node tests/test_statement_js.js                # 11 checks on the page's own copy
+python3 -m unittest discover -s tests -t .     # 47 tests
+node tests/test_statement_js.js                # 16 checks on the page's own copy
 ```
 
 The page carries its own copy of the importer so it runs without the tool, and its
@@ -100,8 +130,8 @@ quietly.
 The importer reads a file you choose and writes a report next to it. Nothing is
 uploaded, there is no telemetry, and the page does the same work in the browser
 without sending anything anywhere. Every example in this repository is invented:
-`examples/statement-synthetic.csv` and the rows on the page use made-up names and
-amounts, never a real statement.
+`examples/statement-synthetic.csv`, `examples/statement-newest-first.csv` and the
+rows on the page use made-up names and amounts, never a real statement.
 
 ## What this is not
 
