@@ -12,6 +12,13 @@ const SAMPLE = [
   "2027-01-07,Example Broken Row,not-a-number,5425.00",
 ].join("\n");
 
+const SAMPLE_NEWEST = [
+  "date,description,amount,balance",
+  "2027-01-05,Example Latest,-25.00,975.00",
+  "2027-01-04,Example Middle,-25.00,1000.00",
+  "2027-01-03,Example Earliest,1000.00,1025.00",
+].join("\n");
+
 const words = {
   ar: {
     title: "قارئ كشف الحساب",
@@ -20,6 +27,15 @@ const words = {
     tryHeading: "جرّب كشف",
     csvLabel: "الصق كشف حساب (CSV)",
     orderLabel: "ترتيب اليوم والشهر",
+    rowOrderLabel: "ترتيب الصفوف في الملف",
+    rowOrderInfer: "استنتجه من عمود الرصيد",
+    rowOrderAsc: "من الأقدم للأحدث",
+    rowOrderDesc: "من الأحدث للأقدم",
+    exOldest: "مثال من الأقدم للأحدث",
+    exNewest: "مثال من الأحدث للأقدم",
+    readAs: "الملف اتقرأ",
+    oldestFirst: "من الأقدم للأحدث",
+    newestFirst: "من الأحدث للأقدم",
     thLine: "سطر",
     thDate: "التاريخ",
     thDesc: "البيان",
@@ -32,7 +48,7 @@ const words = {
     notes: [
       ["التغطية بتعد السطور اللي اشتغلت.", "في المجلد demo فيه قارئ متعمد إنه يضيّع أي صف من غير بيان، ومعه اختبارين بيغطوه 100% سطور و100% فروع. شغّل python3 demo/run_demo.py وهتشوف الرقم 100% وبعده صف ضايع. الغطاء بيقول أي سطر اشتغل، مش أي صف اتعالج."],
       ["عشان كده كل صف له نهاية.", "القارئ الحقيقي مش بيعمل continue وخلاص: كل صف إما صف مسجل، أو مشكلة برقم سطرها وسببها. الاختبار بيتأكد إن مجموع المسجل والمرفوض والسطور الفاضية بيساوي عدد الصفوف في الملف."],
-      ["التوازن بيمسك الغلط اللي الأرقام لوحدها ما بتمسكوش.", "لو الكشف فيه عمود رصيد، كل صف لازم يكون الرصيد اللي قبله زائد المبلغ. أول صف مش مظبوط بيترفض برقمه، مش بيتعدى بسكوت."],
+      ["التوازن بيمسك الغلط اللي الأرقام لوحدها ما بتمسكوش.", "لو الكشف فيه عمود رصيد، الصفحة بتعرف الملف رايح من الأقدم للأحدث ولا من الأحدث للأقدم من أول زوج صفوف مش بيشتغل غير باتجاه واحد، وبعدها كل صف لازم يكون الرصيد اللي قبله زائد المبلغ في الاتجاه ده. أول صف مش مظبوط بيترفض برقمه، والصف اللي بعده بيتقاس بالرصيد اللي هو مكتوب فيه، مش بسكوت."],
       ["والغطاء نفسه مكتوب هنا.", "tinycover/ بيقيس السطور والفروع بـ ast و sys.settrace من غير أي مكتبة برة، عشان الرقم يبقى حاجة تقدر تجادلها."],
     ],
     source: "البيانات في الصفحة أمثلة مصطنعة: أسماء وأرقام من تأليفنا، مفيش كشف حقيقي. الصفحة مش بتبعت أي حاجة لأي مكان.",
@@ -44,6 +60,15 @@ const words = {
     tryHeading: "Try a statement",
     csvLabel: "Paste a statement (CSV)",
     orderLabel: "Day and month order",
+    rowOrderLabel: "Row order in the file",
+    rowOrderInfer: "work it out from the balance column",
+    rowOrderAsc: "oldest first",
+    rowOrderDesc: "newest first",
+    exOldest: "oldest-first example",
+    exNewest: "newest-first example",
+    readAs: "file read",
+    oldestFirst: "oldest first",
+    newestFirst: "newest first",
     thLine: "Line",
     thDate: "Date",
     thDesc: "Description",
@@ -56,7 +81,7 @@ const words = {
     notes: [
       ["Coverage counts the lines that ran.", "In demo/ there is an importer built to lose any row with no description, with two tests that cover it 100% by line and 100% by branch. Run python3 demo/run_demo.py: it prints 100% and then a lost row. Coverage says which lines ran, not which rows were handled."],
       ["So every row has an ending.", "The real importer never just continues: a row is either imported, or a problem with its line number and its reason. A test checks that imported plus refused plus blank lines equals the number of rows in the file."],
-      ["The running balance catches what the amounts alone do not.", "When the statement has a balance column, every row's balance has to be the previous balance plus the amount. The first row that breaks it is refused with its number, not passed over."],
+      ["The running balance catches what the amounts alone do not.", "When the statement has a balance column, the file's own order is settled first, from the first pair of rows that only works one way: oldest first, each row's balance is the one above plus its amount; newest first, it is the one above minus the amount above. Then every row has to fit. The first row that breaks it is refused with its number, and the next row is judged against the balance that row prints, not passed over."],
       ["And the coverage tool is here too.", "tinycover/ measures lines and branches with ast and sys.settrace, no outside library, so the number is something you can argue with."],
     ],
     source: "Every row on this page is a made-up example: invented names and numbers, no real statement. The page sends nothing anywhere.",
@@ -81,6 +106,13 @@ function render() {
   document.getElementById("try-heading").textContent = t.tryHeading;
   document.getElementById("csv-label").textContent = t.csvLabel;
   document.getElementById("order-label").textContent = t.orderLabel;
+  document.getElementById("row-order-label").textContent = t.rowOrderLabel;
+  document.getElementById("ex-oldest").textContent = t.exOldest;
+  document.getElementById("ex-newest").textContent = t.exNewest;
+  const rowOrder = document.getElementById("row-order");
+  rowOrder.options[0].textContent = t.rowOrderInfer;
+  rowOrder.options[1].textContent = t.rowOrderAsc;
+  rowOrder.options[2].textContent = t.rowOrderDesc;
   document.getElementById("th-line").textContent = t.thLine;
   document.getElementById("th-date").textContent = t.thDate;
   document.getElementById("th-desc").textContent = t.thDesc;
@@ -109,7 +141,11 @@ function run() {
   rows.textContent = "";
   problems.textContent = "";
 
-  const result = readStatement(document.getElementById("csv").value, document.getElementById("order").value);
+  const result = readStatement(
+    document.getElementById("csv").value,
+    document.getElementById("order").value,
+    document.getElementById("row-order").value,
+  );
   if (!result.ok) {
     fatal.textContent = result.reason;
     return;
@@ -121,6 +157,7 @@ function run() {
     [t.refused, String(result.problems.length)],
     [t.blank, String(result.blank)],
     [t.net, formatPiastres(sums.net)],
+    [t.readAs, result.direction === "desc" ? t.newestFirst : t.oldestFirst],
   ]) {
     const chip = el("span");
     chip.append(document.createTextNode(label + " "), el("b", "num", value));
@@ -154,6 +191,15 @@ document.getElementById("lang").addEventListener("click", () => {
 
 document.getElementById("csv").addEventListener("input", run);
 document.getElementById("order").addEventListener("change", run);
+document.getElementById("row-order").addEventListener("change", run);
+document.getElementById("ex-oldest").addEventListener("click", () => {
+  document.getElementById("csv").value = SAMPLE;
+  run();
+});
+document.getElementById("ex-newest").addEventListener("click", () => {
+  document.getElementById("csv").value = SAMPLE_NEWEST;
+  run();
+});
 
 if (!document.getElementById("csv").value) document.getElementById("csv").value = SAMPLE;
 render();
