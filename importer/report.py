@@ -20,6 +20,7 @@ def safe(cell: str) -> str:
 
 def summary(result: Result) -> str:
     lines = [
+        f"rows read          {'newest first' if result.direction == 'desc' else 'oldest first'}",
         f"rows imported      {len(result.transactions)}",
         f"rows refused       {len(result.problems)}",
         f"blank lines        {result.skipped_blank}",
