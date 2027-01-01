@@ -1,0 +1,62 @@
+run: 2027-01-01 03:32 UTC  (after the review pass)
+python: Python 3.10.12
+
+== python tests
+..........................................
+----------------------------------------------------------------------
+Ran 42 tests in 0.005s
+
+OK
+
+== browser engine checks
+browser engine: 11 checks passed
+
+== a statement with one broken row
+rows imported      5
+rows refused       1
+blank lines        0
+duplicates flagged 0
+money in           5,000.00
+money out          -575.00
+net                4,425.00
+
+every refused row, and why:
+  line 7: 'not-a-number' is not an amount: 'not-a-number' is not a number
+
+imported:
+  line   2  2027-01-02        -12.50  Example Coffee Shop
+  line   3  2027-01-03      5,000.00  Example Salary
+  line   4  2027-01-04       -250.00  Example Transfer Out
+  line   5  2027-01-05        -12.50  Example Reversal
+  line   6  2027-01-06       -300.00  Example ATM Withdrawal
+exit=1
+
+== a byte order mark, and a row with more cells than the header
+BOM -> 1 imported
+extra cells -> the row has 4 cells and the header has 3; the extra cells would be dropped, so the row is refused instead
+
+== an ambiguous date
+rows imported      0
+rows refused       1
+blank lines        0
+duplicates flagged 0
+money in           0.00
+money out          0.00
+net                0.00
+
+every refused row, and why:
+  line 2: '03/04/2027' could be the 3 of month 4 or the 4 of month 3; say which order the file uses (dmy or mdy) rather than let the importer guess
+
+imported:
+exit=1
+
+== the lesson
+tests:      2 run, 0 failed
+file                                  lines    branch   missing lines
+lossy.py                          100.0%   100.0%   none
+all files                         100.0%   100.0%
+
+the statement has 3 rows; the importer kept 2 and lost 1
+no problem was recorded for the lost row, and the coverage number above did not move.
+
+That is the whole lesson: coverage says which lines ran, not which rows were handled.
