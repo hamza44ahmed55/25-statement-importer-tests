@@ -98,7 +98,7 @@ function column(header, names) {
   return header.findIndex((cell) => names.includes(cell.trim().toLowerCase()));
 }
 
-export function readStatement(text, order) {
+export function readStatement(text, order, rowOrder) {
   const lines = String(text ?? "").split(/\r?\n/);
   // A file that ends with a newline has one empty last element, which is not a row.
   if (lines.length && lines[lines.length - 1] === "") lines.pop();
@@ -119,11 +119,10 @@ export function readStatement(text, order) {
   }
 
   const widest = Math.max(dateAt, amountAt, debitAt, creditAt, descriptionAt, balanceAt);
-  const imported = [];
+  const parsed = [];
   const problems = [];
   const duplicates = [];
   const seen = new Map();
-  let previous = null;
   let blank = 0;
 
   rows.slice(1).forEach((cells, index) => {
@@ -170,12 +169,12 @@ export function readStatement(text, order) {
 
     let balance = null;
     if (balanceAt >= 0 && cells[balanceAt].trim()) {
-      const parsed = parseAmount(cells[balanceAt]);
-      if (!parsed.ok) {
-        problems.push({ line, reason: `the balance: ${parsed.reason}` });
+      const parsedBalance = parseAmount(cells[balanceAt]);
+      if (!parsedBalance.ok) {
+        problems.push({ line, reason: `the balance: ${parsedBalance.reason}` });
         return;
       }
-      balance = parsed.piastres;
+      balance = parsedBalance.piastres;
     }
 
     const key = `${when.iso}|${descriptionAt >= 0 ? cells[descriptionAt].trim() : ""}|${piastres}`;
@@ -183,24 +182,70 @@ export function readStatement(text, order) {
     if (repeats === undefined) seen.set(key, line);
     else duplicates.push(line);
 
-    if (balance !== null && previous !== null && balance !== previous + piastres) {
-      let reason = `the running balance does not add up: ${formatPiastres(previous)} plus ${formatPiastres(piastres)} is not ${formatPiastres(balance)}`;
-      if (repeats !== undefined) reason += `, and this row repeats line ${repeats}`;
-      problems.push({ line, reason });
-      return;
-    }
-    if (balance !== null) previous = balance;
-
-    imported.push({
+    parsed.push({
       line,
       iso: when.iso,
       description: descriptionAt >= 0 ? cells[descriptionAt].trim() : "",
       piastres,
       balance,
+      repeats,
     });
   });
 
-  return { ok: true, imported, problems, duplicates, blank };
+  // The balance column always means "the balance after this row". Oldest first,
+  // that is the row above plus this row's amount; newest first, it is the row
+  // above minus the amount above, so a newest-first file is checked backwards and
+  // still reported in the order it was written.
+  const direction = rowOrder === "asc" || rowOrder === "desc" ? rowOrder : inferDirection(parsed);
+  const walking = direction === "desc" ? parsed.slice().reverse() : parsed.slice();
+  const imported = [];
+  const refused = problems.slice();
+  let previous = null;
+
+  for (const row of walking) {
+    if (row.balance !== null && previous !== null) {
+      const expected = previous + row.piastres;
+      if (row.balance !== expected) {
+        let reason = `the running balance does not add up: ${formatPiastres(previous)} plus ${formatPiastres(row.piastres)} is not ${formatPiastres(row.balance)}`;
+        if (row.repeats !== undefined) reason += `, and this row repeats line ${row.repeats}`;
+        refused.push({ line: row.line, reason });
+        // One broken row is refused; the next row is judged against the balance
+        // this row prints, so a single bad figure does not take the rest with it.
+        previous = row.balance;
+        continue;
+      }
+    }
+    if (row.balance !== null) previous = row.balance;
+    imported.push({
+      line: row.line,
+      iso: row.iso,
+      description: row.description,
+      piastres: row.piastres,
+      balance: row.balance,
+    });
+  }
+
+  imported.sort((a, b) => a.line - b.line);
+  refused.sort((a, b) => a.line - b.line);
+  return { ok: true, imported, problems: refused, duplicates, blank, direction };
+}
+
+// Which way the file runs. A zero amount satisfies one of the two readings
+// trivially, so it never decides on its own: the first pair that can only be
+// read one way settles it.
+function inferDirection(rows) {
+  let previous = null;
+  for (const row of rows) {
+    if (row.balance === null) continue;
+    if (previous !== null) {
+      const oldestFirst = row.piastres !== 0 && row.balance === previous.balance + row.piastres;
+      const newestFirst = previous.piastres !== 0 && row.balance === previous.balance - previous.piastres;
+      if (oldestFirst && !newestFirst) return "asc";
+      if (newestFirst && !oldestFirst) return "desc";
+    }
+    previous = row;
+  }
+  return "asc";
 }
 
 function splitCsv(line) {
