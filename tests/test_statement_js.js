@@ -89,4 +89,49 @@ check("the page's rules cover the same columns as the tool", () => {
   }
 });
 
+const NEWEST = "date,description,amount,balance\n2027-01-05,Latest,-25.00,975.00\n2027-01-04,Middle,-25.00,1000.00\n2027-01-03,Earliest,1000.00,1025.00\n";
+
+check("a newest-first statement is read in its own direction", () => {
+  const result = readStatement(NEWEST, "dmy");
+  assert.equal(result.direction, "desc");
+  assert.equal(result.imported.length, 3, result.problems.map((p) => p.reason).join("; "));
+  assert.equal(result.problems.length, 0);
+});
+
+check("a real break is still caught in each direction", () => {
+  const oldest = readStatement("date,description,amount,balance\n2027-01-02,Coffee,-12.50,987.50\n2027-01-03,Tea,-12.50,900.00\n", "dmy");
+  assert.equal(oldest.direction, "asc");
+  assert.equal(oldest.imported.length, 1);
+  assert.ok(oldest.problems[0].reason.includes("running balance"));
+
+  const newest = readStatement("date,description,amount,balance\n2027-01-05,Latest,-25.00,975.00\n2027-01-04,Middle,-25.00,1000.00\n2027-01-03,Broken,1000.00,900.00\n", "dmy");
+  assert.equal(newest.direction, "desc");
+  assert.equal(newest.imported.length, 2);
+  assert.ok(newest.problems[0].reason.includes("running balance"));
+});
+
+check("the row order can be stated instead of inferred", () => {
+  assert.equal(readStatement(NEWEST, "dmy", "desc").imported.length, 3);
+  assert.equal(readStatement(NEWEST, "dmy", "asc").imported.length, 1);
+});
+
+check("a zero amount does not decide the direction", () => {
+  const text = "date,description,amount,balance\n2027-01-05,Latest,-25.00,1000.00\n2027-01-04,No change,0.00,1025.00\n2027-01-03,Earliest,1000.00,1025.00\n";
+  const result = readStatement(text, "dmy");
+  assert.equal(result.direction, "desc");
+  assert.equal(result.imported.length, 3, result.problems.map((p) => p.reason).join("; "));
+});
+
+check("both example files behave as the README says", () => {
+  const oldest = readStatement(fs.readFileSync(path.join(here, "..", "examples", "statement-synthetic.csv"), "utf8"), "dmy");
+  assert.equal(oldest.direction, "asc");
+  assert.equal(oldest.imported.length, 5);
+  assert.equal(oldest.problems.length, 1);
+
+  const newest = readStatement(fs.readFileSync(path.join(here, "..", "examples", "statement-newest-first.csv"), "utf8"), "dmy");
+  assert.equal(newest.direction, "desc");
+  assert.equal(newest.imported.length, 3);
+  assert.equal(newest.problems.length, 0);
+});
+
 console.log(`browser engine: ${passed} checks passed`);
