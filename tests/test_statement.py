@@ -52,6 +52,60 @@ class ReadingTests(unittest.TestCase):
         result = read_statement(text)
         self.assertIn("cells", result.problems[0].reason)
 
+    def test_a_newest_first_statement_is_read_in_its_own_direction(self):
+        text = (
+            "date,description,amount,balance\n"
+            "2027-01-05,Latest,-25.00,975.00\n"
+            "2027-01-04,Middle,-25.00,1000.00\n"
+            "2027-01-03,Earliest,1000.00,1025.00\n"
+        )
+        result = read_statement(text)
+        self.assertEqual(len(result.transactions), 3, [p.reason for p in result.problems])
+        self.assertEqual(result.problems, [])
+        self.assertEqual(result.total, 95000)
+
+    def test_a_real_break_is_still_caught_in_an_oldest_first_statement(self):
+        text = "date,description,amount,balance\n2027-01-02,Coffee,-12.50,987.50\n2027-01-03,Tea,-12.50,900.00\n"
+        result = read_statement(text)
+        self.assertEqual(len(result.transactions), 1)
+        self.assertIn("running balance", result.problems[0].reason)
+
+    def test_a_real_break_is_still_caught_in_a_newest_first_statement(self):
+        text = (
+            "date,description,amount,balance\n"
+            "2027-01-05,Latest,-25.00,975.00\n"
+            "2027-01-04,Middle,-25.00,1000.00\n"
+            "2027-01-03,Broken,1000.00,900.00\n"
+        )
+        result = read_statement(text)
+        self.assertEqual(len(result.transactions), 2)
+        self.assertIn("running balance", result.problems[0].reason)
+
+    def test_the_row_order_can_be_stated_instead_of_inferred(self):
+        text = (
+            "date,description,amount,balance\n"
+            "2027-01-05,Latest,-25.00,975.00\n"
+            "2027-01-04,Middle,-25.00,1000.00\n"
+            "2027-01-03,Earliest,1000.00,1025.00\n"
+        )
+        self.assertEqual(len(read_statement(text, row_order="desc").transactions), 3)
+        self.assertEqual(len(read_statement(text, row_order="asc").transactions), 1)
+
+    def test_a_zero_amount_does_not_decide_the_direction(self):
+        # A zero amount fits "oldest first" by doing nothing, so it must not be the
+        # row that settles the direction. Here the newest-first reading is the only
+        # one that works, and the zero row is part of the chain.
+        text = (
+            "date,description,amount,balance\n"
+            "2027-01-05,Latest,-25.00,1000.00\n"
+            "2027-01-04,No change,0.00,1025.00\n"
+            "2027-01-03,Earliest,1000.00,1025.00\n"
+        )
+        result = read_statement(text)
+        self.assertEqual(len(result.transactions), 3, [p.reason for p in result.problems])
+        self.assertEqual(result.problems, [])
+        self.assertEqual(result.total, 97500)
+
     def test_a_running_balance_that_does_not_add_up_is_refused(self):
         text = "date,description,amount,balance\n2027-01-02,Coffee,-12.50,987.50\n2027-01-03,Tea,-12.50,900.00\n"
         result = read_statement(text)
