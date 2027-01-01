@@ -1,17 +1,18 @@
-run: 2027-01-01 03:32 UTC  (after the review pass)
+run: 2027-01-01 12:34 UTC  (after the review pass, and again after the newest-first fix)
 python: Python 3.10.12
 
 == python tests
-..........................................
+...............................................
 ----------------------------------------------------------------------
-Ran 42 tests in 0.005s
+Ran 47 tests in 0.006s
 
 OK
 
 == browser engine checks
-browser engine: 11 checks passed
+browser engine: 16 checks passed
 
 == a statement with one broken row
+rows read          oldest first
 rows imported      5
 rows refused       1
 blank lines        0
@@ -38,17 +39,22 @@ extra cells -> the row has 4 cells and the header has 3; the extra cells would b
 == an ambiguous date
 rows imported      0
 rows refused       1
-blank lines        0
-duplicates flagged 0
-money in           0.00
-money out          0.00
-net                0.00
 
 every refused row, and why:
   line 2: '03/04/2027' could be the 3 of month 4 or the 4 of month 3; say which order the file uses (dmy or mdy) rather than let the importer guess
 
+== the newest-first defect
+-- before the fix, every file was read oldest first:
+rows read          oldest first
+rows imported      1
+rows refused       2
+  line 4: the running balance does not add up: 1,000.00 plus 1,000.00 is not 1,025.00
+
 imported:
-exit=1
+-- after the fix, the file's own direction is read:
+rows read          newest first
+rows imported      3
+rows refused       0
 
 == the lesson
 tests:      2 run, 0 failed
