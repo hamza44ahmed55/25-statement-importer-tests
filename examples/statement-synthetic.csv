@@ -1,0 +1,7 @@
+date,description,amount,balance
+2027-01-02,Example Coffee Shop,-12.50,987.50
+2027-01-03,Example Salary,5000.00,5987.50
+04/01/2027,Example Transfer Out,-250.00,5737.50
+2027-01-05,Example Reversal,(12.50),5725.00
+2027-01-06,Example ATM Withdrawal,-300.00,5425.00
+2027-01-07,Example Broken Row,not-a-number,5425.00
