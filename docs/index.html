@@ -23,6 +23,10 @@
   textarea { width:100%; min-height:132px; border:1px solid var(--line); border-radius:10px; background:var(--paper);
     padding:10px; font:12px/1.5 ui-monospace,"Cascadia Mono",monospace; color:var(--ink); direction:ltr; text-align:left; }
   select { border:1px solid var(--line); border-radius:9px; background:var(--paper); padding:7px 10px; font:inherit; font-size:.85rem; }
+  .examples { display:flex; flex-wrap:wrap; gap:8px; margin:10px 0 0; }
+  .examples button { border:1px solid var(--line); background:var(--paper); color:var(--ink); border-radius:9px;
+    padding:7px 11px; font:inherit; font-size:.8rem; cursor:pointer; }
+  .examples button:hover { background:var(--soft); }
   .counts { display:flex; flex-wrap:wrap; gap:8px; margin:12px 0 0; font-size:.82rem; }
   .counts span { border:1px solid var(--line); border-radius:999px; padding:4px 10px; color:var(--muted); }
   .counts b { color:var(--ink); }
@@ -30,7 +34,7 @@
   th { text-align:start; color:var(--muted); font-weight:600; font-size:.74rem; padding:4px 6px; border-bottom:1px solid var(--line); }
   td { padding:6px; border-bottom:1px solid var(--line); vertical-align:top; }
   tr:last-child td { border-bottom:0; }
-  .num { direction:ltr; unicode-bidi:isolate; font-variant-numeric:tabular-nums; font-family:ui-monospace,"Cascadia Mono",monospace; }
+  .num { direction:ltr; unicode-bidi:isolate; white-space:nowrap; font-variant-numeric:tabular-nums; font-family:ui-monospace,"Cascadia Mono",monospace; }
   #problems { margin:10px 0 0; padding:0; list-style:none; }
   #problems li { background:var(--badsoft); color:var(--bad); border-radius:10px; padding:8px 10px; margin:0 0 7px; font-size:.82rem; }
   #problems li b { font-variant-numeric:tabular-nums; }
@@ -61,6 +65,16 @@
     <select id="order">
       <option value="dmy">dmy — 04/01/2027 is 4 January</option>
       <option value="mdy">mdy — 04/01/2027 is 1 April</option>
+    </select>
+    <div class="examples">
+      <button id="ex-oldest" type="button"></button>
+      <button id="ex-newest" type="button"></button>
+    </div>
+    <label for="row-order" id="row-order-label"></label>
+    <select id="row-order">
+      <option value=""></option>
+      <option value="asc"></option>
+      <option value="desc"></option>
     </select>
     <div id="fatal"></div>
     <div class="counts" id="counts"></div>
