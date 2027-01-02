@@ -1,3 +1,4 @@
+import { explain } from "./messages.js";
 import { formatPiastres, readStatement, totals } from "./statement.js";
 
 const state = { lang: location.hash === "#en" ? "en" : "ar" };
@@ -88,6 +89,29 @@ const words = {
   },
 };
 
+// A run of Latin text inside an Arabic sentence is a run of its own: bdi keeps it
+// left-to-right without letting it drag the sentence around it.
+function isolated(text) {
+  const fragment = document.createDocumentFragment();
+  const pattern = /([A-Za-z_][A-Za-z0-9_.()\/-]*|--[A-Za-z][A-Za-z-]*|==|!=|\d+(?:\.\d+)?)/g;
+  const source = String(text ?? "");
+  let last = 0;
+  for (const match of source.matchAll(pattern)) {
+    if (match.index > last) fragment.append(document.createTextNode(source.slice(last, match.index)));
+    const run = document.createElement("bdi");
+    run.textContent = match[0];
+    fragment.append(run);
+    last = match.index + match[0].length;
+  }
+  if (last < source.length) fragment.append(document.createTextNode(source.slice(last)));
+  return fragment;
+}
+
+function setRich(node, text) {
+  node.textContent = "";
+  node.append(isolated(text));
+}
+
 function el(tag, className, text) {
   const node = document.createElement(tag);
   if (className) node.className = className;
@@ -118,13 +142,15 @@ function render() {
   document.getElementById("th-desc").textContent = t.thDesc;
   document.getElementById("th-amount").textContent = t.thAmount;
   document.getElementById("cover-heading").textContent = t.coverHeading;
-  document.getElementById("source").textContent = t.source;
+  setRich(document.getElementById("source"), t.source);
 
   const notes = document.getElementById("notes");
   notes.textContent = "";
   for (const [head, body] of t.notes) {
     const item = el("li");
-    item.append(el("b", "", head), document.createTextNode(" " + body));
+    const title = el("b");
+    title.append(isolated(head));
+    item.append(title, document.createTextNode(" "), isolated(body));
     notes.append(item);
   }
   run();
@@ -147,7 +173,7 @@ function run() {
     document.getElementById("row-order").value,
   );
   if (!result.ok) {
-    fatal.textContent = result.reason;
+    setRich(fatal, explain(result.code, result.params, state.lang));
     return;
   }
 
@@ -177,7 +203,11 @@ function run() {
 
   for (const problem of result.problems) {
     const item = el("li");
-    item.append(el("b", "", "line " + problem.line + ": "), document.createTextNode(problem.reason));
+    const head = el("div", "head");
+    head.append(el("b", "num", "line " + problem.line + ":"));
+    const why = el("div", "why");
+    why.append(isolated(explain(problem.code, problem.params, state.lang)));
+    item.append(head, why);
     problems.append(item);
   }
 }
