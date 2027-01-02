@@ -1,5 +1,6 @@
 // The page's copy of the importer, checked with the same cases as the Python
 // tests, plus the property the project is about: every row ends up somewhere.
+import { knownCodes, explain } from "../docs/messages.js";
 import { formatPiastres, parseAmount, parseDate, readStatement, totals } from "../docs/statement.js";
 import fs from "fs";
 import path from "path";
@@ -132,6 +133,86 @@ check("both example files behave as the README says", () => {
   assert.equal(newest.direction, "desc");
   assert.equal(newest.imported.length, 3);
   assert.equal(newest.problems.length, 0);
+});
+
+// One input per message the page can show, so every reason is exercised in both
+// languages and the English one is checked against the tool's own wording.
+const CASES = {
+  "amount-empty": "date,description,amount\n2027-01-02,Coffee,\n",
+  "amount-many-dots": "date,description,amount\n2027-01-02,Coffee,1.2.3\n",
+  "amount-not-a-number": "date,description,amount\n2027-01-02,Coffee,abc\n",
+  "amount-decimals": "date,description,amount\n2027-01-02,Coffee,1.234\n",
+  "date-empty": "date,description,amount\n,Coffee,10\n",
+  "date-two-numbers": "date,description,amount\n13/14/2027,Coffee,10\n",
+  "date-ambiguous": "date,description,amount\n03/04/2027,Coffee,10\n",
+  "date-unreadable": "date,description,amount\nyesterday,Coffee,10\n",
+  "date-not-real": "date,description,amount\n31/02/2027,Coffee,10\n",
+  "row-too-narrow": "date,description,amount\n2027-01-02,Coffee\n",
+  "both-debit-and-credit": "date,description,debit,credit\n2027-01-02,Coffee,10,10\n",
+  "neither-debit-nor-credit": "date,description,debit,credit\n2027-01-02,Coffee,,\n",
+  "balance-wrapped": "date,description,amount,balance\n2027-01-02,Coffee,10,abc\n",
+  "balance-mismatch": "date,description,amount,balance\n2027-01-02,Coffee,10,1000.00\n2027-01-03,Tea,10,500.00\n",
+};
+
+const FILES = {
+  "file-empty": "",
+  "no-date-column": "description,amount\nCoffee,10\n",
+  "no-amount-column": "date,description\n2027-01-02,Coffee\n",
+};
+
+// A stated order would settle 03/04/2027, and this case is about not stating one.
+const NO_ORDER = new Set(["date-ambiguous"]);
+
+function firstProblem(text, order = "dmy") {
+  const result = readStatement(text, order === null ? undefined : order);
+  if (result.ok) return result.problems[0];
+  return { code: result.code, params: result.params, reason: result.reason };
+}
+
+function problemFor(code, text) {
+  const problem = firstProblem(text, NO_ORDER.has(code) ? null : "dmy");
+  assert.ok(problem, `${code} produced no problem at all`);
+  return problem;
+}
+
+check("every message the page can show is in the catalogue", () => {
+  const codes = new Set(knownCodes());
+  for (const code of Object.keys(CASES).concat(Object.keys(FILES))) {
+    assert.ok(codes.has(code), `${code} is missing from messages.js`);
+  }
+});
+
+check("the English wording matches the tool, message by message", () => {
+  for (const [code, text] of Object.entries(CASES)) {
+    const problem = problemFor(code, text);
+    assert.equal(problem.code, code, `${code}: got ${problem.code}`);
+    assert.equal(explain(code, problem.params, "en"), problem.reason, code);
+  }
+  for (const [code, text] of Object.entries(FILES)) {
+    const problem = problemFor(code, text);
+    assert.equal(problem.code, code, `${code}: got ${problem.code}`);
+    assert.equal(explain(code, problem.params, "en"), problem.reason, code);
+  }
+});
+
+check("every message has an Arabic rendering that is Arabic and not the English one", () => {
+  const arabic = /[\u0600-\u06FF]/;
+  const all = Object.entries(CASES).concat(Object.entries(FILES));
+  for (const [code, text] of all) {
+    const problem = problemFor(code, text);
+    const rendered = explain(code, problem.params, "ar");
+    assert.ok(rendered.length > 0, `${code} has no Arabic`);
+    assert.ok(arabic.test(rendered), `${code} is not Arabic: ${rendered}`);
+    assert.notEqual(rendered, problem.reason, `${code} was not translated`);
+  }
+});
+
+check("the Arabic keeps the value that came from the file", () => {
+  const problem = firstProblem(CASES["amount-not-a-number"], "dmy");
+  assert.ok(explain(problem.code, problem.params, "ar").includes("abc"));
+  const mismatch = firstProblem(CASES["balance-mismatch"], "dmy");
+  const arabic = explain(mismatch.code, mismatch.params, "ar");
+  assert.ok(arabic.includes("500.00") && arabic.includes("10.00"), arabic);
 });
 
 console.log(`browser engine: ${passed} checks passed`);
