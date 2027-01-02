@@ -19,7 +19,7 @@ export function parseAmount(text) {
     .replace(/\u066b/g, ".")
     .replace(/\u00a0/g, " ")
     .trim();
-  if (!cleaned) return { ok: false, reason: "the amount is empty" };
+  if (!cleaned) return { ok: false, reason: "the amount is empty", code: "amount-empty", params: {} };
 
   let negative = false;
   let upper = cleaned.toUpperCase();
@@ -41,13 +41,22 @@ export function parseAmount(text) {
     cleaned = cleaned.slice(1).trim();
   }
   cleaned = cleaned.replace(/,/g, "").replace(/ /g, "");
-  if (!cleaned) return { ok: false, reason: "the amount is empty" };
-  if ((cleaned.match(/\./g) || []).length > 1) return { ok: false, reason: `${text} has more than one decimal point` };
+  if (!cleaned) return { ok: false, reason: "the amount is empty", code: "amount-empty", params: {} };
+  if ((cleaned.match(/\./g) || []).length > 1) {
+    return { ok: false, reason: `${text} has more than one decimal point`, code: "amount-many-dots", params: { text } };
+  }
   const [whole, fraction = ""] = cleaned.split(".");
   if ((whole && !/^\d+$/.test(whole)) || (fraction && !/^\d+$/.test(fraction))) {
-    return { ok: false, reason: `${text} is not an amount` };
+    return { ok: false, reason: `${text} is not an amount`, code: "amount-not-a-number", params: { text } };
   }
-  if (fraction.length > 2) return { ok: false, reason: `${text} has ${fraction.length} decimal places; a statement is written to two` };
+  if (fraction.length > 2) {
+    return {
+      ok: false,
+      reason: `${text} has ${fraction.length} decimal places; a statement is written to two`,
+      code: "amount-decimals",
+      params: { text, places: fraction.length },
+    };
+  }
   const piastres = Number(whole || "0") * 100 + Number((fraction || "0").padEnd(2, "0"));
   return { ok: true, piastres: negative ? -piastres : piastres };
 }
@@ -64,7 +73,7 @@ export function parseDate(text, order) {
     .replace(/[٠-٩]/g, (c) => String(ARABIC_INDIC.indexOf(c)))
     .replace(/[۰-۹]/g, (c) => String(PERSIAN.indexOf(c)))
     .trim();
-  if (!cleaned) return { ok: false, reason: "the date is empty" };
+  if (!cleaned) return { ok: false, reason: "the date is empty", code: "date-empty", params: {} };
 
   let match = cleaned.match(/^(\d{4})-(\d{2})-(\d{2})$/);
   if (match) return check(Number(match[1]), Number(match[2]), Number(match[3]), cleaned);
@@ -75,21 +84,33 @@ export function parseDate(text, order) {
     const second = Number(match[2]);
     let year = Number(match[3]);
     if (year < 100) year += 2000;
-    if (first > 12 && second > 12) return { ok: false, reason: `${cleaned} has two numbers above 12, so neither can be the month` };
+    if (first > 12 && second > 12) {
+      return {
+        ok: false,
+        reason: `${cleaned} has two numbers above 12, so neither can be the month`,
+        code: "date-two-numbers",
+        params: { text: cleaned },
+      };
+    }
     if (first > 12) return check(year, second, first, cleaned);
     if (second > 12) return check(year, first, second, cleaned);
     if (first === second) return check(year, first, second, cleaned);
     if (order === "dmy") return check(year, second, first, cleaned);
     if (order === "mdy") return check(year, first, second, cleaned);
-    return { ok: false, reason: `${cleaned} could be the ${first} of month ${second} or the ${second} of month ${first}; say which order the file uses` };
+    return {
+      ok: false,
+      reason: `${cleaned} could be the ${first} of month ${second} or the ${second} of month ${first}; say which order the file uses`,
+      code: "date-ambiguous",
+      params: { text: cleaned, first, second },
+    };
   }
-  return { ok: false, reason: `${cleaned} is not a date this can read` };
+  return { ok: false, reason: `${cleaned} is not a date this can read`, code: "date-unreadable", params: { text: cleaned } };
 }
 
 function check(year, month, day, original) {
   const when = new Date(Date.UTC(year, month - 1, day));
   if (when.getUTCFullYear() !== year || when.getUTCMonth() !== month - 1 || when.getUTCDate() !== day) {
-    return { ok: false, reason: `${original} is not a real date` };
+    return { ok: false, reason: `${original} is not a real date`, code: "date-not-real", params: { text: original } };
   }
   return { ok: true, iso: `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}` };
 }
@@ -103,7 +124,7 @@ export function readStatement(text, order, rowOrder) {
   // A file that ends with a newline has one empty last element, which is not a row.
   if (lines.length && lines[lines.length - 1] === "") lines.pop();
   const rows = lines.map(splitCsv);
-  if (!rows.length) return { ok: false, reason: "the file is empty" };
+  if (!rows.length) return { ok: false, reason: "the file is empty", code: "file-empty", params: {} };
 
   const header = rows[0].map((cell) => cell.trim());
   const dateAt = column(header, DATE_NAMES);
@@ -113,9 +134,21 @@ export function readStatement(text, order, rowOrder) {
   const descriptionAt = column(header, DESCRIPTION_NAMES);
   const balanceAt = column(header, BALANCE_NAMES);
 
-  if (dateAt < 0) return { ok: false, reason: `no date column; the columns are ${header.join(", ")}` };
+  if (dateAt < 0) {
+    return {
+      ok: false,
+      reason: `no date column; the columns are ${header.join(", ")}`,
+      code: "no-date-column",
+      params: { columns: header.join(", ") },
+    };
+  }
   if (amountAt < 0 && debitAt < 0 && creditAt < 0) {
-    return { ok: false, reason: `no amount, debit or credit column; the columns are ${header.join(", ")}` };
+    return {
+      ok: false,
+      reason: `no amount, debit or credit column; the columns are ${header.join(", ")}`,
+      code: "no-amount-column",
+      params: { columns: header.join(", ") },
+    };
   }
 
   const widest = Math.max(dateAt, amountAt, debitAt, creditAt, descriptionAt, balanceAt);
@@ -132,19 +165,24 @@ export function readStatement(text, order, rowOrder) {
       return;
     }
     if (cells.length <= widest) {
-      problems.push({ line, reason: `the row has ${cells.length} cells and the widest column needs ${widest + 1}` });
+      problems.push({
+        line,
+        reason: `the row has ${cells.length} cells and the widest column needs ${widest + 1}`,
+        code: "row-too-narrow",
+        params: { cells: cells.length, needs: widest + 1 },
+      });
       return;
     }
     const when = parseDate(cells[dateAt], order);
     if (!when.ok) {
-      problems.push({ line, reason: when.reason });
+      problems.push({ line, reason: when.reason, code: when.code, params: when.params });
       return;
     }
     let piastres;
     if (amountAt >= 0) {
       const amount = parseAmount(cells[amountAt]);
       if (!amount.ok) {
-        problems.push({ line, reason: amount.reason });
+        problems.push({ line, reason: amount.reason, code: amount.code, params: amount.params });
         return;
       }
       piastres = amount.piastres;
@@ -152,16 +190,26 @@ export function readStatement(text, order, rowOrder) {
       const debit = debitAt >= 0 ? cells[debitAt].trim() : "";
       const credit = creditAt >= 0 ? cells[creditAt].trim() : "";
       if (debit && credit) {
-        problems.push({ line, reason: "the row has both a debit and a credit" });
+        problems.push({
+          line,
+          reason: "the row has both a debit and a credit",
+          code: "both-debit-and-credit",
+          params: {},
+        });
         return;
       }
       if (!debit && !credit) {
-        problems.push({ line, reason: "the row has neither a debit nor a credit" });
+        problems.push({
+          line,
+          reason: "the row has neither a debit nor a credit",
+          code: "neither-debit-nor-credit",
+          params: {},
+        });
         return;
       }
       const amount = parseAmount(debit || credit);
       if (!amount.ok) {
-        problems.push({ line, reason: amount.reason });
+        problems.push({ line, reason: amount.reason, code: amount.code, params: amount.params });
         return;
       }
       piastres = debit ? -amount.piastres : amount.piastres;
@@ -171,7 +219,12 @@ export function readStatement(text, order, rowOrder) {
     if (balanceAt >= 0 && cells[balanceAt].trim()) {
       const parsedBalance = parseAmount(cells[balanceAt]);
       if (!parsedBalance.ok) {
-        problems.push({ line, reason: `the balance: ${parsedBalance.reason}` });
+        problems.push({
+          line,
+          reason: `the balance: ${parsedBalance.reason}`,
+          code: "balance-wrapped",
+          params: { inner: parsedBalance },
+        });
         return;
       }
       balance = parsedBalance.piastres;
@@ -208,7 +261,17 @@ export function readStatement(text, order, rowOrder) {
       if (row.balance !== expected) {
         let reason = `the running balance does not add up: ${formatPiastres(previous)} plus ${formatPiastres(row.piastres)} is not ${formatPiastres(row.balance)}`;
         if (row.repeats !== undefined) reason += `, and this row repeats line ${row.repeats}`;
-        refused.push({ line: row.line, reason });
+        refused.push({
+          line: row.line,
+          reason,
+          code: "balance-mismatch",
+          params: {
+            previous: formatPiastres(previous),
+            amount: formatPiastres(row.piastres),
+            balance: formatPiastres(row.balance),
+            repeats: row.repeats,
+          },
+        });
         // One broken row is refused; the next row is judged against the balance
         // this row prints, so a single bad figure does not take the rest with it.
         previous = row.balance;
