@@ -118,12 +118,14 @@ what came out rather than which lines went in.
 
 ```bash
 python3 -m unittest discover -s tests -t .     # 47 tests
-node tests/test_statement_js.js                # 16 checks on the page's own copy
+node tests/test_statement_js.js                # 20 checks on the page's own copy
 ```
 
 The page carries its own copy of the importer so it runs without the tool, and its
 checks include the row-count property above, so the two cannot drift apart
-quietly.
+quietly. Every reason the page can show exists twice, in English word for word as
+the tool prints it and in Arabic for the person reading the page, and a check
+compares the English one against the tool's own sentence.
 
 ## Your statements stay on your device
 
